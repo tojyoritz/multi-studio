@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { waveBytes } from '../web/engine/wave.mjs';
+import { inspectWave } from '../lib/voice/audio.mjs';
+import { parseCloneResult, safeUploadUrl, validateCloneInput } from '../lib/voice/clone-utils.mjs';
+import { Creator } from '../lib/voice/creator.mjs';
+test('browser WAV is inspected from PCM header', () => { const wav = waveBytes(new Float32Array(48000 * 12)); assert.equal(inspectWave(wav).duration, 12); assert.equal(inspectWave(wav).sample_rate, 48000); });
+test('invalid WAV is rejected', () => { assert.throws(() => inspectWave(new Uint8Array(44))); const wav = waveBytes(new Float32Array(5)); new DataView(wav).setUint16(22, 2, true); assert.throws(() => inspectWave(wav)); });
+test('provider URL requires HTTPS', () => { assert.throws(() => safeUploadUrl('http://fish.audio/x')); assert.equal(safeUploadUrl('https://platform.r2.fish.audio/a').hostname, 'platform.r2.fish.audio'); });
+test('rights confirmation is required', () => assert.throws(() => validateCloneInput({ rights_confirmed: false })));
+test('verification never counts as creation', () => { assert.equal(parseCloneResult({ status: 'verification_required', preflight_id: 'p', verification_prompt: 'read' }).state, 'verification_required'); assert.equal(parseCloneResult({ status: 'quality_warning', preflight_id: 'p' }).state, 'quality_warning'); assert.equal(parseCloneResult({ status: 'unknown' }).state, 'needs_attention'); });
+test('sample total is bounded before downloading', async () => { let downloads = 0; const store = { get: async () => ({ duration: 200, created_at: new Date().toISOString() }), bucket: { get: async () => { downloads++; } }, key: () => '' }; const c = new Creator(store, {}); await assert.rejects(c.files(['11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222'])); assert.equal(downloads, 0); });
